@@ -1,0 +1,17 @@
+[project]
+name = "maxmind-ip-lookup"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = ["geoip2>=5.0.0"]
+
+[project.scripts]
+lookup = "maxmind_ip_lookup.cli:cli"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+package = true
