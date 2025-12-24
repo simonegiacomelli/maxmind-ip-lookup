@@ -1,6 +1,7 @@
 import gzip
 import ipaddress
 import shutil
+import socket
 import sys
 from pathlib import Path
 from urllib import error as url_error
@@ -36,6 +37,22 @@ def lookup_ip(ip: str, db_path: str) -> dict[str, str | float | None]:
     }
 
 
+def resolve_host(host: str) -> str:
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except socket.gaierror as exc:
+        raise RuntimeError(f"Failed to resolve domain: {exc}") from exc
+
+    for family, _, _, _, sockaddr in infos:
+        if family == socket.AF_INET:
+            return sockaddr[0]
+    for family, _, _, _, sockaddr in infos:
+        if family == socket.AF_INET6:
+            return sockaddr[0]
+
+    raise RuntimeError(f"No IP addresses found for {host}")
+
+
 def ensure_database(db_path: Path) -> None:
     if db_path.exists():
         return
@@ -57,15 +74,21 @@ def ensure_database(db_path: Path) -> None:
 
 def main() -> int:
     if len(sys.argv) < 2:
-        print("Usage: python main.py <ip-address>", file=sys.stderr)
+        print("Usage: python main.py <ip-address-or-domain>", file=sys.stderr)
         return 1
 
-    ip = sys.argv[1].strip()
+    target = sys.argv[1].strip()
+    resolved_from = ""
     try:
-        ipaddress.ip_address(ip)
+        ipaddress.ip_address(target)
+        ip = target
     except ValueError:
-        print(f"Invalid IP address: {ip}", file=sys.stderr)
-        return 1
+        try:
+            ip = resolve_host(target)
+            resolved_from = target
+        except RuntimeError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
 
     try:
         ensure_database(DB_PATH)
@@ -83,7 +106,11 @@ def main() -> int:
         print(f"Lookup failed: {exc}", file=sys.stderr)
         return 1
 
-    print(f"IP: {info['ip']}")
+    if resolved_from:
+        print(f"Domain: {resolved_from}")
+        print(f"Resolved IP: {info['ip']}")
+    else:
+        print(f"IP: {info['ip']}")
     print(
         f"Continent: {format_field(info['continent'])} "
         f"({format_field(info['continent_code'])})"
